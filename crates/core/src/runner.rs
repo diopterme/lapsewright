@@ -37,13 +37,26 @@ pub struct Canceller {
     is_cancelled: Arc<AtomicBool>,
 }
 
+/// A GUI app on Windows has no console, so each console child like ffmpeg.exe would open its own window.
+pub(crate) fn command(ffmpeg: &Path) -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new(ffmpeg);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 /// Both pipes are drained on their own threads: reading only one lets the other fill and stall ffmpeg.
 pub fn start<I, S>(ffmpeg: &Path, args: I) -> Result<Job, RunError>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let mut child = Command::new(ffmpeg)
+    let mut child = command(ffmpeg)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

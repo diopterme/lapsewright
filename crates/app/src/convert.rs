@@ -213,7 +213,7 @@ impl Drop for Awake {
     }
 }
 
-/// Finder with the video selected (`reveal`), or the video in its default player.
+/// Finder (Explorer on Windows) with the video selected (`reveal`), or the video in its default player.
 pub fn show(path: &Path, reveal: bool) -> Result<(), String> {
     if !path.is_file() {
         return Err(t("영상이 없음 (옮겼거나 지움)", "The video is gone (moved or deleted)").to_string());
@@ -221,8 +221,13 @@ pub fn show(path: &Path, reveal: bool) -> Result<(), String> {
     if !reveal && !path.extension().is_some_and(|e| e == "mp4" || e == "mov") {
         return Err(t("영상 파일이 아님", "Not a video file").to_string());
     }
-    if !cfg!(target_os = "macos") {
-        return Err(t("아직 맥에서만 됨", "Only on the Mac for now").to_string());
+    if cfg!(target_os = "windows") {
+        let mut explorer = Command::new("explorer");
+        if reveal {
+            explorer.arg("/select,");
+        }
+        // explorer exits 1 even when it opens, so only a failed start is an error.
+        return explorer.arg(path).spawn().map(drop).map_err(|e| e.to_string());
     }
     let mut open = Command::new("/usr/bin/open");
     if reveal {

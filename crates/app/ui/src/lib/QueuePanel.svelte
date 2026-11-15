@@ -3,7 +3,7 @@
   import { bytesText, spanText } from "./format";
   import { isFinished, percent, type Item } from "./queue.ts";
   import { queue } from "./queue.svelte.ts";
-  import { t } from "./i18n";
+  import { fileManager, t } from "./i18n";
 
   /** The item whose log is unfolded; kept by the window across tab switches. */
   let { openLog = $bindable(null) }: { openLog: number | null } = $props();
@@ -88,7 +88,7 @@
         {/if}
         {#if isFinished(i.status)}
           <div class="acts">
-            {#if i.status === "done" || i.status === "warn"}<button onclick={() => show(i.file)}>Finder</button>{/if}
+            {#if i.status === "done" || i.status === "warn"}<button onclick={() => show(i.file)}>{fileManager()}</button>{/if}
             <!-- Y2: was on the bottom band. -->
             {#if i.status === "done"}<button onclick={() => play(i.file)}>{t("열기", "Open")}</button>{/if}
             {#if i.status === "failed" || i.status === "cancelled"}<button onclick={() => queue.retry(i.id)}>{t("다시 넣기", "Retry")}</button>{/if}

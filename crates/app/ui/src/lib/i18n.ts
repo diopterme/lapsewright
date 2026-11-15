@@ -9,3 +9,6 @@ export function setLang(lang: string) {
 
 /** `t("취소", "Cancel")` */
 export const t = (ko: string, en: string) => (isKo ? ko : en);
+
+/** Where the reveal button shows the video. */
+export const fileManager = () => (navigator.userAgent.includes("Windows") ? t("탐색기", "Explorer") : "Finder");

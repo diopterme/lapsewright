@@ -4,7 +4,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import appIcon from "../../icons/128x128@2x.png?inline";
   import { clearRecent, copyrightText, fitHeight, loadPrefs, openLink, setPrefs, type Power, type Prefs } from "./lib/api";
-  import { t } from "./lib/i18n";
+  import { fileManager, t } from "./lib/i18n";
   import Segmented from "./lib/Segmented.svelte";
 
   const REPO = "https://github.com/diopterme/lapsewright";
@@ -181,7 +181,7 @@
         <section class="group">
           <h4>{t("대기열이 다 끝나면 (마지막 영상)", "When the Queue Is Done (Last Video)")}</h4>
           <div class="box">
-            <label class="row"><span>{t("Finder 에서 보기", "Show in Finder")}</span><input type="checkbox" role="switch" checked={prefs.reveal} onchange={(e) => change({ reveal: e.currentTarget.checked })} /></label>
+            <label class="row"><span>{t(`${fileManager()} 에서 보기`, `Show in ${fileManager()}`)}</span><input type="checkbox" role="switch" checked={prefs.reveal} onchange={(e) => change({ reveal: e.currentTarget.checked })} /></label>
             <label class="row"><span>{t("영상 바로 열기", "Open the video")}</span><input type="checkbox" role="switch" checked={prefs.open} onchange={(e) => change({ open: e.currentTarget.checked })} /></label>
           </div>
         </section>

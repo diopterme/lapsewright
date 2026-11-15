@@ -1,6 +1,6 @@
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::ExitStatus;
 
 /// zscale needs ffmpeg built with zimg, so it is not guaranteed.
 pub const REQUIRED_FILTERS: &[&str] = &["zscale"];
@@ -80,7 +80,7 @@ pub fn check(ffmpeg: &Path) -> Result<CheckReport, BinaryError> {
 }
 
 fn run(ffmpeg: &Path, args: &[&str]) -> Result<String, BinaryError> {
-    let out = Command::new(ffmpeg)
+    let out = crate::runner::command(ffmpeg)
         .args(args)
         .output()
         .map_err(|source| BinaryError::Spawn { path: ffmpeg.to_path_buf(), source })?;
