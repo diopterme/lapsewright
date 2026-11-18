@@ -10,6 +10,7 @@
   const REPO = "https://github.com/diopterme/lapsewright";
   const SPONSOR = "https://github.com/sponsors/diopterme";
   const FFMPEG = "https://ffmpeg.org/";
+  const SITE = "https://www.diopter.me";
 
   const POWERS: { value: Power; label: string }[] = [
     { value: "none", label: t("안 함", "Nothing") },
@@ -111,7 +112,7 @@
         <!-- W7 -->
         <img class="icon" src={appIcon} alt="" width="72" height="72" />
         <h3>Lapsewright</h3>
-        <p class="why">{t("버전", "Version")} {version} · diopterme</p>
+        <p class="why">{t("버전", "Version")} {version}</p>
         <p>{t("사진 폴더를 타임랩스 영상으로.", "Turns a folder of photos into a timelapse video.")}</p>
         <div class="links">
           <button class="mini" onclick={() => open(REPO)}>{t("소스 코드", "Source Code")}</button>
@@ -125,19 +126,15 @@
             <span>FFmpeg</span>
             <span class="value"><button class="mini" onclick={() => open(FFMPEG)}>ffmpeg.org</button></span>
             <p class="cap">
-              {t(
-                "사진을 영상으로 바꾸는 프로그램. FFmpeg 개발자들이 만듦 (GPLv3). FFmpeg 원본 코드는 이 앱을 내려받은 곳(GitHub Releases)에 같이 있음.",
-                "Turns the photos into the video. Made by the FFmpeg developers, licensed under GPLv3. Its source code is on the page this app was downloaded from (GitHub Releases).",
-              )}
+              {t("사진을 영상으로 바꾸는 프로그램.", "Turns the photos into the video.")}<br />
+              {t("GPLv3 이고, 원본 코드는 GitHub Releases 에 있음.", "It is under GPLv3, and its source code is on GitHub Releases.")}
             </p>
           </div>
         </div>
       </section>
-      <p class="why">
-        {t(
-          "Lapsewright 도 GPLv3: 누구나 쓰고, 고치고, 나눌 수 있음. 아무 보증 없음.",
-          "Lapsewright is free software under GPLv3: anyone may use, change and share it. It comes with no warranty.",
-        )}
+      <p class="why maker">
+        {t("GPLv3 자유 소프트웨어, 보증 없음.", "Free software under GPLv3, no warranty.")}
+        {t("", "Made after work by ")}<button class="link" onclick={() => open(SITE)}>diopter.me</button>{t(" 가 퇴근하고 만듦.", ".")}
       </p>
     {:else if prefs}
       {#if tab === "general"}
@@ -228,4 +225,7 @@
   .links { display: flex; gap: 8px; margin-top: 6px; }
   .row > .cap { line-height: 1.4; padding-bottom: 4px; }
   .body > .why { margin: 0 4px; }
+  .maker { text-align: center; }
+  .link { padding: 0; border: 0; background: none; font: inherit; color: var(--accent); }
+  .link:hover:not(:disabled) { background: none; text-decoration: underline; }
 </style>
