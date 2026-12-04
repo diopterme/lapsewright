@@ -16,7 +16,13 @@
   const took = (i: Item) => (i.started && i.ended ? spanText((i.ended - i.started) / 1000) : "");
   const fileName = (path: string | null) => path?.split("/").pop() ?? "";
 
+  const RETRIED = t("CPU 로 다시 만듦", "Remade on the CPU");
+
   function status(i: Item): string {
+    return i.retried ? `${statusText(i)} · ${RETRIED}` : statusText(i);
+  }
+
+  function statusText(i: Item): string {
     switch (i.status) {
       case "waiting": return t("기다림", "Waiting");
       case "running": return `${percent(i)}%`;

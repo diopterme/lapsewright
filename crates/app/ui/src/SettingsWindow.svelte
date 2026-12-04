@@ -213,11 +213,6 @@
   @media (prefers-color-scheme: light) {
     input:not([type]) { background: #fff; border-color: rgb(0 0 0 / 0.15); }
   }
-  /* W6: a mac switch. */
-  input[type="checkbox"] { appearance: none; position: relative; flex: none; width: 32px; height: 18px; margin: 0; border-radius: 9px; background: var(--control); box-shadow: inset 0 0 0 1px var(--line); transition: background 0.15s; }
-  input[type="checkbox"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); transition: left 0.15s; }
-  input[type="checkbox"]:checked { background: var(--accent); box-shadow: none; }
-  input[type="checkbox"]:checked::after { left: 16px; }
   .about { display: grid; justify-items: center; gap: 4px; text-align: center; }
   .about .icon { margin-bottom: 4px; border-radius: 16px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); }
   .about h3 { margin: 0; font-size: 18px; }

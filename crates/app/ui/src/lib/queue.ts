@@ -23,6 +23,8 @@ export type Item = {
   message: string | null;
   /** E4: the ffmpeg command, then everything it wrote. */
   log: string[];
+  /** H6: the chip failed and the CPU made it again. */
+  retried: boolean;
   started: number | null;
   ended: number | null;
 };

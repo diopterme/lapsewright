@@ -1,4 +1,4 @@
-import type { Chroma, Codec, Profile, Range, Settings } from "./api";
+import type { Accel, Chroma, Codec, HwStatus, Profile, Range, Settings } from "./api";
 import { fpsValue } from "./format.ts";
 import { t } from "./i18n.ts";
 
@@ -39,6 +39,55 @@ export const CRF_STEPS = [
 ];
 /** core settings.rs `MAX_CRF` */
 export const MAX_CRF = 51;
+
+/** A quality number: the field it lives in, its range, and where the slider stops. */
+export type Scale = {
+  key: "crf" | "vt_quality" | "nv_quality";
+  min: number;
+  max: number;
+  /** Slider ends; the right one is the best quality. The number box takes the whole range. */
+  worst: number;
+  best: number;
+  steps: { label: string; value: number }[];
+  /** NVIDIA: from here on the video is level 6.2 (core hw.rs `NV_HEVC_UNCAPPED_AT`). */
+  warnFrom?: number;
+};
+
+const stepsOf = (values: number[]) => CRF_STEPS.map((s, i) => ({ label: s.label, value: values[i] }));
+
+/** The slider stops at 40, where the video is already blocky; a shorter slider also keeps
+ *  the step names from overlapping on a narrow panel. */
+export const CPU_SCALE: Scale = { key: "crf", min: 0, max: MAX_CRF, worst: 40, best: 0, steps: stepsOf(CRF_STEPS.map((s) => s.crf)) };
+
+const VT_SCALE: Scale = { key: "vt_quality", min: 1, max: 100, worst: 45, best: 85, steps: stepsOf([55, 60, 65, 70, 80]) };
+
+/** H3: same quality as the CPU steps, measured in notes/09 §18 (M1, RTX 3080 Ti). Slider ends
+ *  spread the steps like the CPU ones; VT past 80 only grows the file. */
+export const HW_SCALES: Record<Accel, Scale> = {
+  videotoolbox: VT_SCALE,
+  nvenc: { key: "nv_quality", min: 1, max: 51, worst: 36, best: 10, steps: stepsOf([31, 27, 23, 18, 14]), warnFrom: 22 },
+};
+/** H.264 lands elsewhere than HEVC (vs x264 slow stillimage); NVIDIA H.264 needs no level 6.2. */
+const H264_SCALES: Record<Accel, Scale> = {
+  videotoolbox: { ...VT_SCALE, steps: stepsOf([55, 65, 70, 75, 80]) },
+  nvenc: { key: "nv_quality", min: 1, max: 51, worst: 40, best: 14, steps: stepsOf([34, 30, 27, 24, 20]) },
+};
+
+/** H4, H5: why the hardware switch is greyed out; `null` when the chip makes this video. */
+export function hwWhy(status: HwStatus, p: Profile, s: Settings): string | null {
+  if (status.problem) return status.problem;
+  if (p.codec === "prores") return t("ProRes 는 하드웨어 안 씀 → CPU 로 만듦", "ProRes isn’t made on hardware → made on the CPU");
+  if (p.hw.includes(s.chroma)) return null;
+  if (p.hw.length) return t(`하드웨어는 이 프로파일을 ${p.hw.map(chromaText).join(" · ")} 만 → CPU 로 만듦`, `Hardware does this profile in ${p.hw.map(chromaText).join(" · ")} only → made on the CPU`);
+  return t(`이 프로파일(${p.id})은 하드웨어로 못 만듦 → CPU 로 만듦`, `Hardware can’t make this profile (${p.id}) → made on the CPU`);
+}
+
+/** The scale the quality row shows: the chip's when it will make the video. */
+export function scaleOf(status: HwStatus | null, p: Profile | undefined, s: Settings): Scale {
+  const isChip = s.hw && status?.accel && p && hwWhy(status, p, s) === null;
+  if (!isChip) return CPU_SCALE;
+  return (s.codec === "h264" ? H264_SCALES : HW_SCALES)[status.accel!];
+}
 
 /** "yuv420" → "4:2:0" */
 export const chromaText = (c: Chroma) => `${c[3]}:${c[4]}:${c[5]}`;
@@ -82,9 +131,10 @@ export function replaced(asked: Settings, got: Settings): { fields: (keyof Setti
 export const sameSettings = (a: Settings, b: Settings) => (Object.keys(a) as (keyof Settings)[]).every((k) => a[k] === b[k]);
 
 /** D5: the folded 고급 line, `high · 4:2:0 · SDR · 화질 8`. ProRes has no crf. */
-export function advancedSummary(s: Settings): string {
+export function advancedSummary(s: Settings, scale: Scale = CPU_SCALE): string {
   const parts = [s.profile, chromaText(s.chroma), RANGE_TEXT[s.range]];
-  return (s.codec === "prores" ? parts : [...parts, t(`화질 ${s.crf}`, `Quality ${s.crf}`)]).join(" · ");
+  const quality = s[scale.key];
+  return (s.codec === "prores" ? parts : [...parts, t(`화질 ${quality}`, `Quality ${quality}`)]).join(" · ");
 }
 
 /** core settings.rs `Resolution::new`: even, 2 to `MAX_SIDE`. */

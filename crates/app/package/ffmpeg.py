@@ -22,6 +22,8 @@ CONFIGURE = [
 ]
 # 스레드도 autodetect 라서 따로 켬: 안 켜면 한 줄로만 돌아 느림
 THREADS = {"darwin": "--enable-pthreads", "win32": "--enable-w32threads"}
+# 하드웨어 영상 칩 (notes/09 §18). 맥: 시스템에 들어 있는 VideoToolbox. 윈도우: NVIDIA 드라이버를 빌려 씀 (빌드엔 헤더 ffnvcodec 만)
+HW = {"darwin": ["--enable-videotoolbox"], "win32": ["--enable-ffnvcodec", "--enable-nvenc"]}
 
 
 def fetch(cache):
@@ -48,7 +50,7 @@ def sources(src):
 
 
 def configure_args():
-    return [*CONFIGURE, THREADS[sys.platform]]
+    return [*CONFIGURE, THREADS[sys.platform], *HW[sys.platform]]
 
 
 def build(work):

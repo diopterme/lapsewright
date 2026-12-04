@@ -39,6 +39,7 @@ class Queue {
       size: null,
       message: null,
       log: [],
+      retried: false,
       started: null,
       ended: null,
     };
@@ -166,12 +167,16 @@ class Queue {
 
   private async run(item: Item) {
     this.update(item.id, { status: "running", started: Date.now() });
+    /** Each run's command; a chip run that failed also keeps what it wrote (H6). */
     let command: string[] = [];
     try {
       const done = await convert(item.job, (e) => {
         if (e.kind === "started") {
-          command = [`$ ${e.command}`];
-          this.update(item.id, { file: e.file, frames: e.frames });
+          command = [...command, `$ ${e.command}`];
+          this.update(item.id, { file: e.file, frames: e.frames, frame: 0 });
+        } else if (e.kind === "retried") {
+          command = [...command, ...e.log, t("— 하드웨어 실패 → CPU 로 다시 —", "— hardware failed → again on the CPU —")];
+          this.update(item.id, { retried: true });
         } else {
           this.update(item.id, { frame: e.frame, fps: e.fps, bitrateKbps: e.bitrateKbps });
         }

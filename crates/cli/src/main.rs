@@ -14,7 +14,7 @@ use lapsewright_core::exif::{self, ExifData};
 use lapsewright_core::geocode::Geocoder;
 use lapsewright_core::settings::Settings;
 use lapsewright_core::store::{Preset, Store};
-use lapsewright_core::{binaries, builder, output, rules, source};
+use lapsewright_core::{binaries, builder, hw, output, rules, source};
 use metadata_args::MetadataArgs;
 use settings_args::SettingsArgs;
 
@@ -123,6 +123,11 @@ fn check(ffmpeg: Option<&Path>) -> Result<ExitCode, String> {
     print_items("encoder", binaries::REQUIRED_ENCODERS, &report.missing_encoders);
     print_items("decoder", binaries::REQUIRED_DECODERS, &report.missing_decoders);
     print_items("option", binaries::REQUIRED_OPTIONS, &report.missing_options);
+    // Not required: without the chip, videos are made on the CPU.
+    if let Some(accel) = hw::Accel::native() {
+        let status = binaries::probe(&path, accel).map_or_else(|e| format!("off ({e})"), |()| "ok".to_string());
+        println!("{:<8} {:<10} {status}", "hw", format!("{accel:?}").to_lowercase());
+    }
     Ok(if report.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }
 
@@ -280,7 +285,8 @@ fn preset(action: &PresetAction) -> Result<ExitCode, String> {
 fn describe(s: &Settings) -> String {
     let spec = s.profile.spec();
     let size = format!("{}x{}", s.resolution.width(), s.resolution.height());
-    format!("{:?} {} {size} {:?} {:?} crf {} {} fps blur {}", spec.codec, spec.id, s.chroma, s.range, s.crf, s.fps, s.blur.frames())
+    let hw = if s.hw { format!(" hw (mac {}, nvidia {})", s.vt_quality, s.nv_quality) } else { String::new() };
+    format!("{:?} {} {size} {:?} {:?} crf {} {} fps blur {}{hw}", spec.codec, spec.id, s.chroma, s.range, s.crf, s.fps, s.blur.frames())
 }
 
 /// One line, rewritten in place.

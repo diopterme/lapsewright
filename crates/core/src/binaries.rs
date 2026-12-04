@@ -2,6 +2,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
+use crate::hw::Accel;
+use crate::settings::Codec;
+
 /// zscale needs ffmpeg built with zimg, so it is not guaranteed.
 pub const REQUIRED_FILTERS: &[&str] = &["zscale"];
 pub const REQUIRED_ENCODERS: &[&str] = &["libx264", "libx265", "prores_ks"];
@@ -77,6 +80,23 @@ pub fn check(ffmpeg: &Path) -> Result<CheckReport, BinaryError> {
         missing_decoders: missing(REQUIRED_DECODERS, &list_names(&decoders)),
         missing_options: missing(REQUIRED_OPTIONS, &list_options(&help)),
     })
+}
+
+/// Whether `accel` encodes on this computer (H5): one tiny frame, well under a second.
+/// `Err`: ffmpeg's last words, such as "No capable devices found" or "Unknown encoder".
+pub fn probe(ffmpeg: &Path, accel: Accel) -> Result<(), String> {
+    let encoder = accel.encoder(Codec::Hevc).expect("every chip does HEVC");
+    let out = crate::runner::command(ffmpeg)
+        // nvenc refuses frames much smaller than this.
+        .args(["-hide_banner", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "color=black:s=640x360:d=0.1"])
+        .args(["-frames:v", "1", "-c:v", encoder, "-f", "null", "-"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    Err(stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no output").to_string())
 }
 
 fn run(ffmpeg: &Path, args: &[&str]) -> Result<String, BinaryError> {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { openSettings, type Folder, type Prefs, type Profile, type Session, type Settings } from "./api";
+  import { openSettings, type Folder, type HwStatus, type Prefs, type Profile, type Session, type Settings } from "./api";
   import { fpsText } from "./format";
   import {
     BLURS,
@@ -15,9 +15,11 @@
     chromaWhy,
     findProfile,
     hdrWhy,
+    hwWhy,
     isValidSide,
     profileLine,
     replaced,
+    scaleOf,
     switchUse,
   } from "./settings";
   import Segmented from "./Segmented.svelte";
@@ -26,9 +28,11 @@
   import OutputField from "./OutputField.svelte";
   import { t } from "./i18n";
 
-  let { session, profiles, folder, prefs, onchange }: {
+  let { session, profiles, hw, folder, prefs, onchange }: {
     session: Session;
     profiles: Profile[];
+    /** `null` while the chip is being tried (well under a second). */
+    hw: HwStatus | null;
     folder: Folder | null;
     prefs: Prefs | null;
     onchange: (next: Session) => Promise<Session>;
@@ -55,6 +59,9 @@
   const profile = $derived(findProfile(profiles, s));
   const codecProfiles = $derived(profiles.filter((p) => p.codec === s.codec));
   const isListedSize = $derived(SIZES.some(([w, h]) => w === s.width && h === s.height));
+  /** H4, H5: `null` when the chip makes this video. */
+  const hwReason = $derived(hw && profile ? hwWhy(hw, profile, s) : null);
+  const scale = $derived(scaleOf(hw, profile, s));
   const fpsOptions = $derived(FPS_LIST.includes(s.fps) ? FPS_LIST : [...FPS_LIST, s.fps]);
 
   function readAdvanced(): boolean {
@@ -125,6 +132,12 @@
         />
         <p class="cap">{USES.find((u) => u.codec === s.codec)?.title}</p>
       </div>
+      <!-- H1, H4: greyed out shows off, but the choice is kept for a profile the chip can do. -->
+      <label class="row">
+        <span class:dim={!hw || hwReason}>{t("빠르게 (하드웨어)", "Faster (Hardware)")}</span>
+        <input type="checkbox" role="switch" checked={s.hw && !!hw && !hwReason} disabled={!hw || !!hwReason} onchange={(e) => set({ hw: e.currentTarget.checked })} />
+        {#if hwReason}<span class="cap">{hwReason}</span>{/if}
+      </label>
     </div>
   </section>
 
@@ -167,7 +180,7 @@
   <div class="box">
     <button class="row fold" aria-expanded={advancedOpen} onclick={toggleAdvanced}>
       <span>{advancedOpen ? "▾" : "▸"} {t("고급", "Advanced")}</span>
-      {#if !advancedOpen}<span class="summary" class:flash={flashing.length > 0}>{advancedSummary(s)}</span>{/if}
+      {#if !advancedOpen}<span class="summary" class:flash={flashing.length > 0}>{advancedSummary(s, scale)}</span>{/if}
     </button>
 
     {#if advancedOpen && profile}
@@ -201,7 +214,7 @@
       </div>
 
       <div class="row quality" class:flash={flash("crf")}>
-        <QualitySlider crf={s.crf} disabled={s.codec === "prores"} onpick={(crf) => set({ crf })} />
+        <QualitySlider value={s[scale.key]} {scale} disabled={s.codec === "prores"} onpick={(v) => set({ [scale.key]: v })} />
       </div>
     {/if}
   </div>
@@ -235,6 +248,7 @@
   .summary { font-weight: 400; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 4px; }
   .quality { display: block; padding-block: 8px; }
   .notice { color: var(--accent); }
+  .dim { color: var(--faint); }
   /* C3: a replaced value glows once. */
   .flash { animation: flash 1.5s ease-out; }
   @keyframes flash { from { background: color-mix(in srgb, var(--accent), transparent 70%); } }

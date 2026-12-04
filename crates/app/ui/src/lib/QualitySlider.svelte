@@ -1,38 +1,39 @@
 <script lang="ts">
-  import { CRF_STEPS, MAX_CRF } from "./settings";
+  import type { Scale } from "./settings";
   import { t } from "./i18n";
 
-  let { crf, disabled, onpick }: { crf: number; disabled: boolean; onpick: (crf: number) => void } = $props();
+  let { value, scale, disabled, onpick }: { value: number; scale: Scale; disabled: boolean; onpick: (value: number) => void } = $props();
 
-  /** The slider stops here, where the video is already blocky; the number box takes up to MAX_CRF.
-   *  A shorter slider also keeps the step names from overlapping on a narrow panel. */
-  const SLIDER_WORST = 40;
   const THUMB = 16;
 
   /** While dragging: the value under the thumb, applied on release. */
   let dragging = $state<number | null>(null);
-  const shown = $derived(dragging ?? crf);
-  /** C7: reversed, so the right end is the best quality. */
-  const at = (c: number) => (SLIDER_WORST - Math.min(c, SLIDER_WORST)) / SLIDER_WORST;
-  const fromSlider = (e: Event) => SLIDER_WORST - Number((e.currentTarget as HTMLInputElement).value);
+  const shown = $derived(dragging ?? value);
+  /** C7: the right end is the best quality, whichever way the number runs. */
+  const span = $derived(Math.abs(scale.best - scale.worst));
+  const sign = $derived(Math.sign(scale.best - scale.worst));
+  const at = (v: number) => Math.min(1, Math.max(0, ((v - scale.worst) * sign) / span));
+  const fromSlider = (e: Event) => scale.worst + sign * Number((e.currentTarget as HTMLInputElement).value);
+  const isWarn = $derived(scale.warnFrom !== undefined && !disabled && shown <= scale.warnFrom);
+  const betterText = $derived(sign > 0 ? t("클수록 좋음", "higher is better") : t("작을수록 좋음", "lower is better"));
 
   function typed(e: Event & { currentTarget: HTMLInputElement }) {
     const n = Number(e.currentTarget.value);
-    if (Number.isInteger(n) && n >= 0 && n <= MAX_CRF) onpick(n);
-    else e.currentTarget.value = String(crf);
+    if (Number.isInteger(n) && n >= scale.min && n <= scale.max) onpick(n);
+    else e.currentTarget.value = String(value);
   }
 </script>
 
-<div class="quality" class:disabled style:--thumb="{THUMB}px">
+<div class="quality" class:disabled class:warning={isWarn} style:--thumb="{THUMB}px">
   <div class="head">
-    <span>{t("화질", "Quality")}</span>
-    <input class="num" type="number" min="0" max={MAX_CRF} value={shown} {disabled} onchange={typed} aria-label={t("화질 숫자 (작을수록 좋음)", "Quality number (lower is better)")} />
+    <span>{t("화질", "Quality")}{#if scale.key !== "crf"}<small>&nbsp;· {t("하드웨어", "hardware")}</small>{/if}</span>
+    <input class="num" type="number" min={scale.min} max={scale.max} value={shown} {disabled} onchange={typed} aria-label={t(`화질 숫자 (${betterText})`, `Quality number (${betterText})`)} />
   </div>
   <input
     type="range"
     min="0"
-    max={SLIDER_WORST}
-    value={SLIDER_WORST * at(shown)}
+    max={span}
+    value={span * at(shown)}
     style:--fill={at(shown)}
     {disabled}
     oninput={(e) => (dragging = fromSlider(e))}
@@ -43,18 +44,21 @@
     aria-label={t("화질 (오른쪽이 좋은 화질)", "Quality (better to the right)")}
   />
   <div class="ticks">
-    {#each CRF_STEPS as step (step.crf)}
-      <button class:on={shown === step.crf} style:--at={at(step.crf)} {disabled} title={t(`화질 ${step.crf}`, `Quality ${step.crf}`)} onclick={() => onpick(step.crf)}
+    {#each scale.steps as step (step.value)}
+      <button class:on={shown === step.value} style:--at={at(step.value)} {disabled} title={t(`화질 ${step.value}`, `Quality ${step.value}`)} onclick={() => onpick(step.value)}
         >{step.label}</button
       >
     {/each}
   </div>
   {#if disabled}<p class="why">{t("ProRes 는 프로파일로 화질이 정해짐", "ProRes quality is set by the profile")}</p>{/if}
+  <!-- Level 6.2 is the user's call; this only says what it means. -->
+  {#if isWarn}<p class="why warn">{t("오래된 TV · 기기에선 재생 안 될 수 있음", "May not play on older TVs and devices")}</p>{/if}
 </div>
 
 <style>
   .quality { display: grid; gap: 2px; }
   .head { display: flex; justify-content: space-between; align-items: center; }
+  .head small { color: var(--muted); font-size: 11px; }
   .head input { width: 6ch; text-align: right; }
   .disabled .head span, .disabled .ticks button { color: var(--faint); }
   input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: 0; background: transparent; }
@@ -74,6 +78,7 @@
     border: 1px solid var(--line);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
   }
+  .warning input[type="range"]::-webkit-slider-thumb { background: var(--warn); border-color: var(--warn); }
   /* Centered under the thumb's position for that value. */
   .ticks { position: relative; height: 20px; }
   .ticks button {

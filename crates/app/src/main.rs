@@ -12,9 +12,10 @@ mod session;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use jiff::Zoned;
+use lapsewright_core::hw::Accel;
 use lapsewright_core::{binaries, metadata, source};
 use lapsewright_core::preview::{self, PreviewError};
 use lapsewright_core::runner::{Canceller, RunError};
@@ -53,6 +54,14 @@ struct App {
     /// The conversion running now; the window keeps the queue and starts one at a time.
     conversion: Mutex<Option<Running>>,
     prefs: Mutex<Prefs>,
+    /// H5: probed once, in the background from launch.
+    chip: OnceLock<Result<Accel, String>>,
+}
+
+impl App {
+    fn chip(&self) -> &Result<Accel, String> {
+        self.chip.get_or_init(|| convert::probe_chip(self.ffmpeg.as_deref()))
+    }
 }
 
 #[derive(Default)]
@@ -193,6 +202,8 @@ fn convert(job: convert::Job, on_event: Channel<convert::Event>, window: Window,
         &ffmpeg,
         &job,
         &prefs,
+        // Only asked when wanted: a CPU video never waits for the probe.
+        job.settings.hw && app.chip().is_ok(),
         |canceller| {
             if let Some(running) = app.conversion.lock().unwrap().as_mut() {
                 running.canceller = Some(canceller);
@@ -214,6 +225,7 @@ fn convert(job: convert::Job, on_event: Channel<convert::Event>, window: Window,
                     let percent = (*frame * 100).checked_div(frames as u64).map(|p| p.min(100));
                     let _ = window.set_progress_bar(ProgressBarState { status: Some(ProgressBarStatus::Normal), progress: percent });
                 }
+                convert::Event::Retried { .. } => {}
             }
             // A closed window only stops listening.
             let _ = on_event.send(event);
@@ -269,6 +281,21 @@ fn is_converting(handle: &AppHandle) -> bool {
 #[tauri::command]
 fn ffmpeg_problem(app: State<App>) -> Option<String> {
     app.ffmpeg.as_ref().err().map(|_| t("ffmpeg 를 찾을 수 없음 → 앱을 다시 설치", "ffmpeg is missing → reinstall the app").to_string())
+}
+
+/// H5: which chip the hardware switch uses here, or why it is greyed out.
+#[derive(serde::Serialize)]
+struct HwStatus {
+    accel: Option<Accel>,
+    problem: Option<String>,
+}
+
+#[tauri::command(async)]
+fn hw_status(app: State<App>) -> HwStatus {
+    match app.chip() {
+        Ok(accel) => HwStatus { accel: Some(*accel), problem: None },
+        Err(problem) => HwStatus { accel: Accel::native(), problem: Some(problem.clone()) },
+    }
 }
 
 #[tauri::command(async)]
@@ -445,11 +472,20 @@ fn main() {
         running: Mutex::new([None, None]),
         conversion: Mutex::new(None),
         prefs: Mutex::new(data.as_deref().map(prefs::load).unwrap_or_default()),
+        chip: OnceLock::new(),
     };
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_window_state::Builder::new().build())
         .manage(app)
+        .setup(|app| {
+            // Ready before the panel asks.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                handle.state::<App>().chip();
+            });
+            Ok(())
+        })
         .menu(menu)
         .on_menu_event(|handle, event| {
             if event.id() == SETTINGS_MENU {
@@ -496,6 +532,7 @@ fn main() {
             cancel_convert,
             quit,
             ffmpeg_problem,
+            hw_status,
             target,
             reveal,
             open_video,

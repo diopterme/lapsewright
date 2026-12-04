@@ -1,9 +1,10 @@
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
+use crate::hw::{self, Accel, NV_HEVC_UNCAPPED_AT};
 use crate::metadata::VideoMetadata;
 use crate::rules;
-use crate::settings::{CROP_END, Codec, DynamicRange, MotionBlur, Settings};
+use crate::settings::{CROP_END, Chroma, Codec, DynamicRange, MotionBlur, Settings};
 
 /// Display P3 primaries, D65, 1000 / 0.005 nits, in the units `-mastering_display` expects.
 const MASTERING_DISPLAY: &str = "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50)";
@@ -37,7 +38,7 @@ pub fn build(settings: &Settings, photos: &Path, frames: usize, metadata: &Video
     .concat();
     let encode = [
         vec!["-filter_complex".to_string(), filter_chain(&s, &color)],
-        codec_options(&s, &color),
+        codec_options(&s, &color, hw::pick(&s)),
         owned(&[
             "-sws_flags", SWS_FLAGS,
             // `-moov_size` instead of faststart: moov still goes first, followed by free room
@@ -154,8 +155,11 @@ fn gcd(a: u32, b: u32) -> u32 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
-fn codec_options(s: &Settings, color: &Color) -> Vec<String> {
+fn codec_options(s: &Settings, color: &Color, accel: Option<Accel>) -> Vec<String> {
     let spec = s.profile.spec();
+    if let Some((accel, encoder)) = accel.and_then(|a| Some((a, a.encoder(spec.codec)?))) {
+        return hw_options(s, accel, encoder);
+    }
     let encoder = match spec.codec {
         Codec::H264 => "libx264",
         Codec::Hevc => "libx265",
@@ -176,6 +180,32 @@ fn codec_options(s: &Settings, color: &Color) -> Vec<String> {
         }
     };
     [common, specific].concat()
+}
+
+/// Expects `accel.supports(s)`. The chips take color tags and HDR light levels from the general
+/// options, so there is nothing like `-x265-params` (checked on M1 and RTX 3080 Ti).
+fn hw_options(s: &Settings, accel: Accel, encoder: &str) -> Vec<String> {
+    let range = accel.quality_range();
+    let quality = accel.quality(s).clamp(*range.start(), *range.end()).to_string();
+    let is_10bit = s.profile.spec().bits == 10;
+    // The chips want their own pixel layouts and names for the 10-bit profiles.
+    let (pix_fmt, profile) = match (accel, s.chroma, is_10bit) {
+        (_, Chroma::Yuv420, false) => ("yuv420p", s.profile.spec().ffmpeg),
+        (_, Chroma::Yuv420, true) => ("p010le", "main10"),
+        (Accel::VideoToolbox, _, _) => ("p210le", "main42210"),
+        (Accel::Nvenc, _, _) => ("yuv444p10msble", "rext"),
+    };
+    let common = owned(&["-c:v", encoder, "-pix_fmt", pix_fmt, "-profile:v", profile]);
+    let specific = match accel {
+        // `allow_sw` stays off: a Mac without the chip fails, so the CPU takes over (H6).
+        Accel::VideoToolbox => owned(&["-q:v", &quality]),
+        Accel::Nvenc if s.profile.codec() == Codec::Hevc && accel.quality(s) <= NV_HEVC_UNCAPPED_AT => {
+            owned(&["-preset", "p7", "-tune", "hq", "-rc", "vbr", "-b:v", "0", "-cq", &quality, "-maxrate", "800M", "-bufsize", "1600M"])
+        }
+        Accel::Nvenc => owned(&["-preset", "p7", "-tune", "hq", "-rc", "vbr", "-b:v", "0", "-cq", &quality]),
+    };
+    let tag = if s.profile.codec() == Codec::Hevc { owned(&["-tag:v", "hvc1"]) } else { Vec::new() };
+    [common, specific, tag].concat()
 }
 
 fn x265_params(range: DynamicRange, color: &Color) -> Vec<String> {
@@ -336,6 +366,45 @@ mod tests {
         let metadata = VideoMetadata { tags: vec![("make", "SONY".to_string())], keys: Vec::new() };
         assert_eq!(moov_reserve(0, &VideoMetadata::default()), MOOV_BASE);
         assert_eq!(moov_reserve(1000, &metadata), MOOV_BASE + 32 * 1000 + 2 * 8);
+    }
+
+    fn hw(settings: Settings, accel: Accel) -> Vec<String> {
+        let s = rules::normalize(Settings { hw: true, ..settings });
+        codec_options(&s, &Color::of(s.range), Some(accel))
+    }
+
+    #[test]
+    fn mac_chip_hevc_main10_hdr() {
+        let settings = Settings { profile: Profile::HevcMain10, range: DynamicRange::Hdr, ..Settings::default() };
+        let expected = ["-c:v", "hevc_videotoolbox", "-pix_fmt", "p010le", "-profile:v", "main10", "-q:v", "80", "-tag:v", "hvc1"];
+        assert_eq!(hw(settings, Accel::VideoToolbox), expected);
+        let s422 = Settings { profile: Profile::HevcMain422_10, chroma: Chroma::Yuv422, vt_quality: 0, ..settings };
+        assert_eq!(hw(s422, Accel::VideoToolbox)[3..8], ["p210le", "-profile:v", "main42210", "-q:v", "1"]);
+    }
+
+    #[test]
+    fn nvidia_lifts_the_bitrate_cap_only_for_high_quality() {
+        let settings = Settings { profile: Profile::HevcMain444_10, chroma: Chroma::Yuv444, ..Settings::default() };
+        let expected = [
+            "-c:v", "hevc_nvenc", "-pix_fmt", "yuv444p10msble", "-profile:v", "rext",
+            "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-b:v", "0", "-cq", "14", "-maxrate", "800M", "-bufsize", "1600M",
+            "-tag:v", "hvc1",
+        ];
+        assert_eq!(hw(settings, Accel::Nvenc), expected);
+        let h264 = hw(Settings { profile: Profile::H264Main, nv_quality: 14, ..Settings::default() }, Accel::Nvenc);
+        assert_eq!(h264, ["-c:v", "h264_nvenc", "-pix_fmt", "yuv420p", "-profile:v", "main", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-b:v", "0", "-cq", "14"]);
+        let mid = hw(Settings { profile: Profile::HevcMain10, nv_quality: 23, ..Settings::default() }, Accel::Nvenc);
+        assert!(!mid.contains(&"-maxrate".to_string()), "{mid:?}");
+    }
+
+    #[test]
+    fn unsupported_profile_or_switched_off_stays_on_the_cpu() {
+        let high10 = Settings { profile: Profile::H264High10, hw: true, ..Settings::default() };
+        assert_eq!(hw::pick(&rules::normalize(high10)), None);
+        let off = Settings { hw: false, ..Settings::default() };
+        assert_eq!(hw::pick(&off), None);
+        let args = run(Settings { hw: true, profile: Profile::ProResHq, ..Settings::default() }, "/out/day.mov");
+        assert!(strs(&args).contains(&"prores_ks"));
     }
 
     #[test]

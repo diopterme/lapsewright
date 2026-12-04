@@ -3,6 +3,7 @@ pub mod builder;
 pub mod convert;
 pub mod exif;
 pub mod geocode;
+pub mod hw;
 pub mod metadata;
 pub mod output;
 pub mod preview;

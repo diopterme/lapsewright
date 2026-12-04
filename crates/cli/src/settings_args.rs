@@ -30,6 +30,9 @@ pub struct SettingsArgs {
     /// Frames to blend; snapped to 0, 5, 10, 15 or 20
     #[arg(long)]
     blur: Option<u32>,
+    /// Encode on the video chip (Mac, NVIDIA on Windows) when it can do the profile: true or false
+    #[arg(long)]
+    hw: Option<bool>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -94,7 +97,8 @@ impl SettingsArgs {
             crf: self.crf.unwrap_or(base.crf),
             fps: self.fps.unwrap_or(base.fps),
             blur: self.blur.map(MotionBlur::nearest).unwrap_or(base.blur),
-            crop: base.crop,
+            hw: self.hw.unwrap_or(base.hw),
+            ..base
         })
     }
 }

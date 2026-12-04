@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::hw::{NV_QUALITY, VT_QUALITY};
 use crate::settings::{CROP_CENTER, Chroma, Codec, DynamicRange, MAX_CRF, MotionBlur, Profile, Resolution, Settings};
 
 const FORMAT_VERSION: u32 = 1;
@@ -124,6 +125,9 @@ fn built_ins() -> [(&'static str, Preset); 3] {
                     profile: Profile::H264Main,
                     resolution: Resolution::new(1920, 1080).expect("even size"),
                     crf: 23,
+                    // "낮음" like crf 23 for H.264 (its steps are not HEVC's).
+                    vt_quality: 65,
+                    nv_quality: 30,
                     blur: MotionBlur::Off,
                     ..default
                 },
@@ -190,6 +194,9 @@ pub struct SettingsFile {
     pub crf: u8,
     pub fps: String,
     pub blur: u32,
+    pub hw: bool,
+    pub vt_quality: u8,
+    pub nv_quality: u8,
 }
 
 impl Default for SettingsFile {
@@ -210,6 +217,9 @@ impl From<Settings> for SettingsFile {
             crf: s.crf,
             fps: s.fps.to_string(),
             blur: s.blur.frames(),
+            hw: s.hw,
+            vt_quality: s.vt_quality,
+            nv_quality: s.nv_quality,
         }
     }
 }
@@ -221,6 +231,11 @@ impl SettingsFile {
         if self.crf > MAX_CRF {
             return Err(format!("crf must be 0-{MAX_CRF}: {}", self.crf));
         }
+        for (name, value, range) in [("vt_quality", self.vt_quality, VT_QUALITY), ("nv_quality", self.nv_quality, NV_QUALITY)] {
+            if !range.contains(&value) {
+                return Err(format!("{name} must be {}-{}: {value}", range.start(), range.end()));
+            }
+        }
         Ok(Settings {
             profile,
             chroma: self.chroma,
@@ -230,6 +245,9 @@ impl SettingsFile {
             fps: self.fps.parse().map_err(|e: crate::settings::SettingsError| e.to_string())?,
             blur: MotionBlur::nearest(self.blur),
             crop: CROP_CENTER,
+            hw: self.hw,
+            vt_quality: self.vt_quality,
+            nv_quality: self.nv_quality,
         })
     }
 }
@@ -270,6 +288,9 @@ mod tests {
             fps: "24000/1001".parse::<Fps>().unwrap(),
             blur: MotionBlur::Frames15,
             crop: CROP_CENTER,
+            hw: true,
+            vt_quality: 70,
+            nv_quality: 18,
         };
         Preset { name: "Night HLG".into(), settings }
     }
@@ -384,6 +405,8 @@ mod tests {
             ("size", r#"{ "width": 1921 }"#),
             ("fps", r#"{ "fps": "29.97" }"#),
             ("crf", r#"{ "crf": 52 }"#),
+            ("vt", r#"{ "vt_quality": 0 }"#),
+            ("nv", r#"{ "nv_quality": 52 }"#),
             ("codec", r#"{ "codec": "av1" }"#),
         ];
         for (id, settings) in cases {

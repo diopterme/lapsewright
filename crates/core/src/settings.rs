@@ -174,6 +174,13 @@ pub struct Settings {
     /// Where the video's frame sits along the side the photo has to spare, 0–`CROP_END`.
     /// Per folder, not in presets (`SettingsFile` leaves it out).
     pub crop: u16,
+    /// Encode on the video chip (`hw::pick`) when it can do the profile, else on the CPU.
+    /// Kept while the profile can't, so it comes back with one that can (H4).
+    pub hw: bool,
+    /// Mac video chip quality, `hw::VT_QUALITY`, higher is better.
+    pub vt_quality: u8,
+    /// NVIDIA quality, `hw::NV_QUALITY`, lower is better.
+    pub nv_quality: u8,
 }
 
 impl Default for Settings {
@@ -187,6 +194,10 @@ impl Default for Settings {
             fps: Fps { num: 30000, den: 1001 },
             blur: MotionBlur::Frames5,
             crop: CROP_CENTER,
+            hw: false,
+            // As good as crf 8 ("최고"), notes/09 §18.
+            vt_quality: 80,
+            nv_quality: 14,
         }
     }
 }

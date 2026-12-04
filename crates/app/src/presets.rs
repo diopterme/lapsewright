@@ -1,5 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use lapsewright_core::hw::Accel;
 use lapsewright_core::rules;
 use lapsewright_core::settings::{Chroma, Codec, Profile};
 use lapsewright_core::store::{Preset, SettingsFile, Store};
@@ -18,6 +19,8 @@ pub struct ProfileInfo {
     bits: u8,
     chroma: &'static [Chroma],
     hdr: bool,
+    /// Chroma this computer's kind of video chip encodes the profile in; empty: CPU only (H4).
+    hw: &'static [Chroma],
     /// Picked when the use (= codec) changes (C3).
     is_default: bool,
     extension: &'static str,
@@ -44,6 +47,7 @@ pub fn profiles() -> Vec<ProfileInfo> {
                 bits: spec.bits,
                 chroma: spec.chroma,
                 hdr: spec.hdr,
+                hw: Accel::native().map_or(&[], |a| a.chroma(p)),
                 is_default: spec.codec.default_profile() == p,
                 extension: spec.codec.extension(),
             }

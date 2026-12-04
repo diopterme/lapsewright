@@ -5,6 +5,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import {
     ffmpegProblem,
+    hwStatus,
     loadPrefs,
     loadSession,
     openFolder,
@@ -14,6 +15,7 @@
     setSession,
     target as loadTarget,
     type Folder,
+    type HwStatus,
     type Prefs,
     type Profile,
     type Recent,
@@ -21,7 +23,7 @@
     type Target,
   } from "./lib/api";
   import { bytesText, count, fpsText, fpsValue, spanText } from "./lib/format";
-  import { USES, estimateBytes } from "./lib/settings";
+  import { USES, estimateBytes, findProfile, hwWhy } from "./lib/settings";
   import { isFinished } from "./lib/queue.ts";
   import { queue } from "./lib/queue.svelte.ts";
   import FolderBar from "./lib/FolderBar.svelte";
@@ -43,6 +45,8 @@
   let cropAt = $state(0);
   let session = $state<Session | null>(null);
   let profiles = $state<Profile[]>([]);
+  /** H5: `null` until the chip has been tried. */
+  let hw = $state<HwStatus | null>(null);
   let recent = $state<Recent[]>([]);
   let error = $state<string | null>(null);
   let dragOver = $state(false);
@@ -92,6 +96,7 @@
     );
     recentFolders().then((r) => (recent = r), () => {});
     ffmpegProblem().then((p) => (ffmpegIssue = p), (e) => (ffmpegIssue = String(e)));
+    hwStatus().then((h) => (hw = h), (e) => (hw = { accel: null, problem: String(e) }));
     loadPrefs().then((p) => (prefs = p), (e) => (error = String(e)));
     const stopQuit = listen("quit-requested", () => queue.askQuit());
     const stopPrefs = listen<Prefs>("prefs-changed", (e) => (prefs = e.payload));
@@ -161,8 +166,16 @@
     );
   });
 
+  /** H1: the chip will make it. */
+  const onChip = $derived.by(() => {
+    const profile = settings && findProfile(profiles, settings);
+    return !!(settings?.hw && hw && profile && hwWhy(hw, profile, settings) === null);
+  });
+
   const settingsLine = $derived(
-    settings ? `${settings.width}×${settings.height} · ${fpsText(settings.fps)} fps · ${USES.find((u) => u.codec === settings.codec)?.label}` : "",
+    settings
+      ? `${settings.width}×${settings.height} · ${fpsText(settings.fps)} fps · ${USES.find((u) => u.codec === settings.codec)?.label}${onChip ? t(" · 하드웨어", " · Hardware") : ""}`
+      : "",
   );
 
   // D3 + B2 + B3, Y1: what [시작] will make, under the panel.
@@ -172,7 +185,8 @@
     const size = bytesText(estimateBytes(settings, frames));
     return {
       length: t(`${spanText(frames / fpsValue(settings.fps))} 영상`, `${spanText(frames / fpsValue(settings.fps))} video`),
-      spec: `${settingsLine} · ${settings.codec === "prores" ? size : t(`약 ${size}`, `about ${size}`)}`,
+      // The estimate knows crf only; the chip's numbers make other sizes.
+      spec: onChip ? settingsLine : `${settingsLine} · ${settings.codec === "prores" ? size : t(`약 ${size}`, `about ${size}`)}`,
       file: [`→ ${target?.file ?? `${folder.name}.${extension}`}`, t(`${count(frames)}장`, `${count(frames)} photos`), target?.free != null ? t(`여유 ${bytesText(target.free)}`, `${bytesText(target.free)} free`) : null]
         .filter((p) => p !== null)
         .join(" · "),
@@ -229,7 +243,7 @@
           <!-- Y2: the only place that shows progress and results. -->
           <QueuePanel bind:openLog />
         {:else if session && profiles.length}
-          <SettingsPanel {session} {profiles} {folder} {prefs} onchange={apply} />
+          <SettingsPanel {session} {profiles} {hw} {folder} {prefs} onchange={apply} />
         {/if}
       </div>
       {#if tab === "settings"}

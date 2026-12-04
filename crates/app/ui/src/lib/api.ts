@@ -31,7 +31,18 @@ export type Settings = {
   crf: number;
   fps: string;
   blur: number;
+  /** Made on the video chip when it can do the profile (H1, H4). */
+  hw: boolean;
+  /** Mac chip quality 1–100, higher is better (H3). */
+  vt_quality: number;
+  /** NVIDIA quality 1–51, lower is better (H3). */
+  nv_quality: number;
 };
+
+/** core hw.rs `Accel` */
+export type Accel = "videotoolbox" | "nvenc";
+/** crates/app/src/main.rs `HwStatus`: `problem` greys the switch out (H5). */
+export type HwStatus = { accel: Accel | null; problem: string | null };
 
 /** crates/app/src/presets.rs `ProfileInfo` */
 export type Profile = {
@@ -40,6 +51,8 @@ export type Profile = {
   bits: number;
   chroma: Chroma[];
   hdr: boolean;
+  /** Chroma this computer's kind of video chip makes the profile in; empty: CPU only. */
+  hw: Chroma[];
   isDefault: boolean;
   extension: string;
 };
@@ -82,7 +95,9 @@ export type Job = { folder: string; settings: Settings; output: string; crop: nu
 
 export type ConvertEvent =
   | { kind: "started"; file: string; command: string; frames: number }
-  | { kind: "progress"; frame: number; fps: number | null; bitrateKbps: number | null };
+  | { kind: "progress"; frame: number; fps: number | null; bitrateKbps: number | null }
+  /** H6: the chip failed; a `started` for the CPU run follows. */
+  | { kind: "retried"; log: string[] };
 
 export type Done = { file: string; size: number; keyError: string | null; log: string[] };
 /** What `convert` rejects with. */
@@ -100,6 +115,7 @@ export const cancelConvert = () => invoke<void>("cancel_convert");
 /** Stops the conversion, deletes the partial video, quits. */
 export const quit = () => invoke<void>("quit");
 export const ffmpegProblem = () => invoke<string | null>("ffmpeg_problem");
+export const hwStatus = () => invoke<HwStatus>("hw_status");
 export const target = (dir: string, name: string, extension: string) => invoke<Target>("target", { dir, name, extension });
 export const reveal = (path: string) => invoke<void>("reveal", { path });
 export const openVideo = (path: string) => invoke<void>("open_video", { path });

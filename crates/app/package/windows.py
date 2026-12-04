@@ -6,7 +6,7 @@
 
 맥(mac.py + licenses.py)과 같은 방식: ffmpeg(GPL)를 나눠 주니 모든 부품의 원본 코드를 Releases 에 같이 둠.
 부품 원본은 MSYS2 가 패키지마다 올려 둔 것(repo.msys2.org/mingw/sources, 빌드 방법 PKGBUILD·패치 포함), 서명 확인함.
-필요한 MSYS2 패키지: mingw-w64-ucrt-x86_64-{gcc,pkgconf,nasm,x264,x265,libjxl,zimg,zlib,ntldd,python} make diffutils zstd git
+필요한 MSYS2 패키지: mingw-w64-ucrt-x86_64-{gcc,pkgconf,nasm,x264,x265,libjxl,zimg,zlib,ffnvcodec-headers,ntldd,python} make diffutils zstd git
 """
 import json
 import os
@@ -28,6 +28,8 @@ WORK = ROOT / "target/release/ffmpeg-sources"
 FFMPEG_WORK = ROOT / "target/release/ffmpeg-build"
 RELEASE = ROOT / "release"
 PREFIX = "mingw-w64-ucrt-x86_64-"
+# NVIDIA 헤더: DLL 이 아니라 ffmpeg 안에 들어가서 dlls() 로는 안 잡힘 → 원본 · 조건 글을 따로 챙김
+NVENC_HEADER = "/ucrt64/include/ffnvcodec/nvEncodeAPI.h"
 MIRROR = "https://repo.msys2.org/mingw/sources/"
 LICENSE_FILE = re.compile(r"^(COPYING|LICEN[CS]E|COPYRIGHT|NOTICE|.*GPL.*\.txt$)", re.I)
 ARCHIVE = re.compile(r"\.(tar(\.\w+)?|tgz|zip)$")
@@ -214,7 +216,7 @@ def write_licenses(dest, ffmpeg, found, sources):
 def main():
     ffmpeg, ffmpeg_src = ffmpeg_build.build(FFMPEG_WORK)
     libs = dlls(ffmpeg)
-    found = packages(libs)
+    found = packages([*libs, msys(NVENC_HEADER)])
     sources = {name: fetch(base, version) for name, (version, base) in found.items()}
 
     shutil.rmtree(DEST, ignore_errors=True)
