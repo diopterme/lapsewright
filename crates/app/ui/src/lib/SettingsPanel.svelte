@@ -134,7 +134,7 @@
       </div>
       <!-- H1, H4: greyed out shows off, but the choice is kept for a profile the chip can do. -->
       <label class="row">
-        <span class:dim={!hw || hwReason}>{t("빠르게 (하드웨어)", "Faster (Hardware)")}</span>
+        <span class:dim={!hw || hwReason}>{t("하드웨어 가속", "Hardware Acceleration")}</span>
         <input type="checkbox" role="switch" checked={s.hw && !!hw && !hwReason} disabled={!hw || !!hwReason} onchange={(e) => set({ hw: e.currentTarget.checked })} />
         {#if hwReason}<span class="cap">{hwReason}</span>{/if}
       </label>
