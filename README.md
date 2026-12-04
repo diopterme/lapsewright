@@ -51,6 +51,7 @@
 - Reads JPG, PNG, JPEG XL and TIFF photos (16-bit TIFF too). A folder must hold one format.
 - Makes H.264, HEVC or ProRes video in SDR, HLG or HDR (PQ).
 - Lets you set the size, frame rate, quality and motion blur.
+- Can make H.264 and HEVC on the video chip: any Apple silicon Mac, or an NVIDIA graphics card on Windows. 4K HDR HEVC is about 9 times faster on an M1.
 - Copies the date, camera, lens, location and copyright from the photos into the video.
 - Converts several folders one after another and sends a notification when each one is done (macOS).
 - Shows Korean or English, following the system language.
